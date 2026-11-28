@@ -41,6 +41,35 @@ Built with **React 18 + TypeScript + Vite + Tailwind CSS**, featuring an isolate
 - **Persistent Local State & One-Click Reset:**
   - Persists custom configurations in `localStorage` with a fail-safe "Reset to Seed Data" button to restore the pristine evaluation dataset at any time.
 
+### Advanced Enterprise Features (V2.0)
+1. **Fair Distribution of Weekly Offs Across Employees:**
+   - Enforces labor fairness with an average of 4–5 rest days per specialist per month (~1 per 7-day rolling window).
+   - Fatigue prevention checks flag any specialist scheduled for >6 consecutive working days.
+   - Weekend off equity score ensures equitable rotation of Saturdays and Sundays across team members.
+2. **Preference-Based Scheduling:**
+   - Incorporates preferred rest days (`weeklyOffPreference`) and tracks team-wide **Preference Satisfaction Rate (%)**.
+   - Transparently distinguishes mandatory 365-day brand coverage requirements from personal preference trade-offs.
+3. **Automatic Roster Regeneration on Leave or Availability Changes:**
+   - When leaves or comp-offs are approved, the scheduler automatically recalculates downstream shifts and immediately surfaces certified backup replacements.
+4. **Multi-Tier Backup Resource Recommendations:**
+   - **Tier 1 (Optimal - 95%+):** Same Pod + Certified Process Skill + 0 Active Duties booked on that date.
+   - **Tier 2 (Cross-Pod - 85%+):** Peer Pod Specialist + Certified Skill + 0 Active Duties.
+   - **Tier 3 (Alternative - 70%+):** Pod Lead active coverage or mutual shift swap candidate.
+5. **Comparison of Alternative Roster Plans:**
+   - Interactive comparator for **Plan A (Operational Baseline)** vs. **Plan B (100% SLA High-Coverage)** vs. **Plan C (Staff Preference First)** with side-by-side metric diffs and 1-click plan activation.
+6. **Roster Approval Workflows for Pod Leads & Operations Managers:**
+   - Full governance pipeline: `DRAFT` → `PENDING_POD_LEAD_REVIEW` (Pod Lead sign-offs) → `PENDING_OPS_MANAGER_APPROVAL` → `PUBLISHED` (locked with audit trail).
+7. **Published Roster Change Notifications:**
+   - Any modifications made to a published roster (shift swaps, leave approvals, backup deployments) trigger automated real-time notifications with Slack (`#ops-announcements`) and Email dispatch simulations.
+8. **Multi-Format Roster Exporting (CSV, Excel, Google Sheets):**
+   - **Standard CSV:** Universal RFC 4180 format.
+   - **Microsoft Excel TSV:** Tab-delimited spreadsheet with totals for shifts and leaves.
+   - **Google Sheets:** 1-click clipboard paste with a direct link to `sheets.new`.
+9. **AI-Assisted Explanations of Scheduling Conflicts:**
+   - Contextual diagnostic providing natural-language root-cause analysis, downstream SLA impact evaluation, structured trade-off comparisons, and deterministic recommended decisions.
+10. **Dynamic Addition of Brands, Pods, Processes, and Specialists:**
+    - Live configuration interface enabling ops managers to dynamically create, configure, and delete partner brands, pods, operational processes, and staff members without editing code.
+
 ---
 
 ## Project Structure & Architecture
