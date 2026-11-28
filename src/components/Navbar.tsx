@@ -13,8 +13,13 @@ import {
   CheckCircle2,
   History,
   Sparkles,
+  Bell,
+  Scale,
+  Download,
+  ShieldCheck,
+  Lock,
 } from 'lucide-react';
-import { ActiveView, Conflict } from '../types';
+import { ActiveView, Conflict, RosterWorkflowStatus } from '../types';
 
 interface NavbarProps {
   currentMonth: string;
@@ -23,8 +28,15 @@ interface NavbarProps {
   onViewChange: (view: ActiveView) => void;
   conflicts: Conflict[];
   appliedAuditsCount?: number;
+  workflowStatus?: RosterWorkflowStatus;
+  unreadNotificationsCount?: number;
   onOpenConflicts: () => void;
   onOpenAuditSummary?: () => void;
+  onOpenApprovalWorkflow?: () => void;
+  onOpenNotifications?: () => void;
+  onOpenPlanComparator?: () => void;
+  onOpenFairness?: () => void;
+  onOpenExport?: () => void;
   onRegenerate: () => void;
   onResetSeedData: () => void;
 }
@@ -36,8 +48,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   onViewChange,
   conflicts,
   appliedAuditsCount = 0,
+  workflowStatus = 'DRAFT',
+  unreadNotificationsCount = 0,
   onOpenConflicts,
   onOpenAuditSummary,
+  onOpenApprovalWorkflow,
+  onOpenNotifications,
+  onOpenPlanComparator,
+  onOpenFairness,
+  onOpenExport,
   onRegenerate,
   onResetSeedData,
 }) => {
@@ -72,12 +91,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-500 hidden sm:block">
-              Multi-Brand Operations • Deterministic Staffing & SLA Validation
+              Deterministic 365-Day Operations • Labor Fairness & SLA Validation
             </p>
           </div>
         </div>
 
-        {/* Global Controls: Month, Conflict status & Action buttons */}
+        {/* Global Controls & Tools */}
         <div className="flex items-center flex-wrap gap-2">
           {/* Month Selector */}
           <div className="flex items-center bg-slate-50 rounded-lg p-1 border border-slate-200 text-xs shadow-2xs">
@@ -90,10 +109,34 @@ export const Navbar: React.FC<NavbarProps> = ({
             />
           </div>
 
+          {/* Workflow Status Pill */}
+          {onOpenApprovalWorkflow && (
+            <button
+              onClick={onOpenApprovalWorkflow}
+              className={`flex items-center px-2.5 py-1.5 rounded-lg text-xs font-bold border transition shadow-2xs ${
+                workflowStatus === 'PUBLISHED'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                  : workflowStatus === 'PENDING_OPS_MANAGER_APPROVAL'
+                  ? 'bg-blue-50 text-blue-800 border-blue-300 hover:bg-blue-100'
+                  : workflowStatus === 'PENDING_POD_LEAD_REVIEW'
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                  : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+              }`}
+              title="Open Roster Approval & Publishing Governance"
+            >
+              {workflowStatus === 'PUBLISHED' ? (
+                <Lock className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 mr-1.5 text-indigo-600" />
+              )}
+              <span className="capitalize">{workflowStatus.replace(/_/g, ' ').toLowerCase()}</span>
+            </button>
+          )}
+
           {/* Conflict Status Pill */}
           <button
             onClick={onOpenConflicts}
-            className={`flex items-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs ${
+            className={`flex items-center px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs ${
               hardConflicts.length > 0
                 ? 'bg-rose-50 text-rose-800 border border-rose-300 hover:bg-rose-100 ring-2 ring-rose-500/20'
                 : softViolations.length > 0
@@ -131,44 +174,95 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </button>
 
-          {/* Applied Resolutions Audit Log button */}
-          {appliedAuditsCount > 0 && onOpenAuditSummary && (
+          {/* Notification Bell */}
+          {onOpenNotifications && (
             <button
-              onClick={onOpenAuditSummary}
-              title="View changelog of all resolved conflicts and what changed"
-              className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition shadow-2xs"
+              onClick={onOpenNotifications}
+              title="Published roster change notifications"
+              className="relative p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition shadow-2xs"
             >
-              <History className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-              <span>Changelog ({appliedAuditsCount})</span>
+              <Bell className="w-4 h-4" />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center animate-pulse">
+                  {unreadNotificationsCount}
+                </span>
+              )}
             </button>
           )}
 
-          {/* Re-plan button */}
+          {/* Compare Plans button */}
+          {onOpenPlanComparator && (
+            <button
+              onClick={onOpenPlanComparator}
+              title="Compare alternative roster scenarios side-by-side"
+              className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition shadow-2xs"
+            >
+              <Layers className="w-3.5 h-3.5 mr-1 text-indigo-600" />
+              <span>Compare Plans</span>
+            </button>
+          )}
+
+          {/* Fairness Analytics button */}
+          {onOpenFairness && (
+            <button
+              onClick={onOpenFairness}
+              title="Labor fairness, rest days distribution, and preference analytics"
+              className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100 transition shadow-2xs"
+            >
+              <Scale className="w-3.5 h-3.5 mr-1 text-purple-600" />
+              <span>Fairness</span>
+            </button>
+          )}
+
+          {/* Export button */}
+          {onOpenExport && (
+            <button
+              onClick={onOpenExport}
+              title="Export roster to CSV, Microsoft Excel, or Google Sheets"
+              className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition shadow-2xs"
+            >
+              <Download className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+              <span>Export</span>
+            </button>
+          )}
+
+          {/* Changelog Audit button */}
+          {appliedAuditsCount > 0 && onOpenAuditSummary && (
+            <button
+              onClick={onOpenAuditSummary}
+              title="View changelog of all resolved conflicts"
+              className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition shadow-2xs"
+            >
+              <History className="w-3.5 h-3.5 mr-1 text-slate-500" />
+              <span>Audit ({appliedAuditsCount})</span>
+            </button>
+          )}
+
+          {/* Re-plan */}
           <button
             onClick={onRegenerate}
             title="Re-run deterministic scheduler with current assignments and preferences"
             className="flex items-center px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition shadow-2xs"
           >
-            <RefreshCw className="w-3.5 h-3.5 mr-1.5 text-slate-500" />
+            <RefreshCw className="w-3.5 h-3.5 mr-1 text-slate-500" />
             Re-plan
           </button>
 
-          {/* Reset to Seed Data */}
+          {/* Reset */}
           <button
             onClick={() => {
               if (
                 window.confirm(
-                  'Reset all roster data to the original realistic seed dataset (33 staff, 15 brands, 4 pods, initial leaves)?'
+                  'Reset all roster data to the original realistic seed dataset (33 staff, 15 brands, 4 pods)?'
                 )
               ) {
                 onResetSeedData();
               }
             }}
             title="Reset system to pristine seed dataset"
-            className="flex items-center px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 transition shadow-2xs"
+            className="flex items-center px-2 py-1.5 text-xs font-medium text-rose-700 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 transition shadow-2xs"
           >
-            <RotateCcw className="w-3.5 h-3.5 mr-1.5 text-rose-500" />
-            Reset Data
+            <RotateCcw className="w-3.5 h-3.5 text-rose-500" />
           </button>
         </div>
       </div>
