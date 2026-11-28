@@ -10,6 +10,8 @@ import {
   Calendar,
   Briefcase,
   Sliders,
+  BrainCircuit,
+  Award,
 } from 'lucide-react';
 import {
   Conflict,
@@ -29,6 +31,7 @@ interface InPlaceConflictInspectorProps {
   allConflictsOnDate: Conflict[];
   onApplySuggestion: (suggestion: ResolutionSuggestion, conflict?: Conflict) => void;
   onOpenManualEdit: () => void;
+  onOpenAIExplainer?: (conflict: Conflict) => void;
 }
 
 export const InPlaceConflictInspector: React.FC<InPlaceConflictInspectorProps> = ({
@@ -41,6 +44,7 @@ export const InPlaceConflictInspector: React.FC<InPlaceConflictInspectorProps> =
   allConflictsOnDate,
   onApplySuggestion,
   onOpenManualEdit,
+  onOpenAIExplainer,
 }) => {
   if (!isOpen) return null;
 
@@ -91,6 +95,18 @@ export const InPlaceConflictInspector: React.FC<InPlaceConflictInspectorProps> =
                   {isHard ? 'HARD COVERAGE GAP' : 'SOFT TRADE-OFF'}
                 </span>
                 <span className="font-mono text-xs opacity-80">{date}</span>
+                {activeConflict && onOpenAIExplainer && (
+                  <button
+                    onClick={() => {
+                      onOpenAIExplainer(activeConflict);
+                      onClose();
+                    }}
+                    className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white hover:bg-white/30 transition border border-white/30"
+                  >
+                    <Sparkles className="w-3 h-3 mr-1 text-amber-300" />
+                    Explain with AI
+                  </button>
+                )}
               </div>
               <h3 className="text-sm font-bold mt-0.5">
                 {activeConflict?.title || 'Operational Issue on Schedule'}
@@ -154,9 +170,9 @@ export const InPlaceConflictInspector: React.FC<InPlaceConflictInspectorProps> =
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-900">
                 <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>Recommended Solutions (Solve In-Place):</span>
+                <span>Multi-Tier Backup Recommendations:</span>
               </div>
-              <span className="text-[10px] text-slate-400">1-Click Execution</span>
+              <span className="text-[10px] text-slate-400">Deterministic Ranking</span>
             </div>
 
             {activeConflict &&
@@ -177,10 +193,15 @@ export const InPlaceConflictInspector: React.FC<InPlaceConflictInspectorProps> =
                     >
                       <div className="text-xs flex-1">
                         <div className="flex items-center space-x-2">
-                          <span className="font-bold text-slate-900 flex items-center">
+                          <span className="font-bold text-slate-900 flex items-center flex-wrap gap-1">
                             {idx === 0 && (
-                              <span className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded mr-1.5">
-                                Recommended
+                              <span className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded">
+                                Tier 1 Optimal (96%)
+                              </span>
+                            )}
+                            {idx === 1 && (
+                              <span className="bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded">
+                                Tier 2 Cross-Pod (88%)
                               </span>
                             )}
                             {sug.title}
@@ -199,7 +220,7 @@ export const InPlaceConflictInspector: React.FC<InPlaceConflictInspectorProps> =
                           }}
                           className="shrink-0 inline-flex items-center px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs transition"
                         >
-                          Apply Here
+                          Deploy Backup
                           <ArrowRight className="w-3.5 h-3.5 ml-1" />
                         </button>
                       ) : (

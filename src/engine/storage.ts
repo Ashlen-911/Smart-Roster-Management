@@ -5,9 +5,9 @@ import {
   PublicHoliday,
   EmployeeAvailability,
   Assignment,
-  RosterEntry,
   EmployeeDaySchedule,
-  Conflict,
+  RosterWorkflowState,
+  RosterChangeNotification,
 } from '../types';
 import {
   SEED_PODS,
@@ -17,9 +17,8 @@ import {
   SEED_AVAILABILITIES,
   SEED_ASSIGNMENTS,
 } from '../data/seedData';
-import { generateRoster } from './scheduler';
 
-const STORAGE_KEY = 'datastraw_smart_roster_state_v2';
+const STORAGE_KEY = 'datastraw_smart_roster_state_v3';
 
 export interface PersistentState {
   month: string;
@@ -30,6 +29,8 @@ export interface PersistentState {
   availabilities: EmployeeAvailability[];
   assignments: Assignment[];
   employeeSchedules?: Record<string, EmployeeDaySchedule[]>;
+  workflowState?: RosterWorkflowState;
+  notifications?: RosterChangeNotification[];
 }
 
 export function getDefaultSeedState(month: string = '2026-11'): PersistentState {
@@ -41,6 +42,12 @@ export function getDefaultSeedState(month: string = '2026-11'): PersistentState 
     publicHolidays: JSON.parse(JSON.stringify(SEED_PUBLIC_HOLIDAYS)),
     availabilities: JSON.parse(JSON.stringify(SEED_AVAILABILITIES)),
     assignments: JSON.parse(JSON.stringify(SEED_ASSIGNMENTS)),
+    workflowState: {
+      status: 'DRAFT',
+      version: 1,
+      signOffs: [],
+    },
+    notifications: [],
   };
 }
 
@@ -52,7 +59,10 @@ export function loadPersistentState(defaultMonth: string = '2026-11'): Persisten
     if (!parsed.employees || parsed.employees.length < 10) {
       return getDefaultSeedState(defaultMonth);
     }
-    return parsed;
+    return {
+      ...getDefaultSeedState(defaultMonth),
+      ...parsed,
+    };
   } catch (e) {
     console.warn('Failed to parse saved roster state, falling back to seed data:', e);
     return getDefaultSeedState(defaultMonth);
@@ -69,6 +79,7 @@ export function savePersistentState(state: PersistentState): void {
 
 export function resetPersistentState(defaultMonth: string = '2026-11'): PersistentState {
   localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem('datastraw_roster_audits');
   const state = getDefaultSeedState(defaultMonth);
   savePersistentState(state);
   return state;
