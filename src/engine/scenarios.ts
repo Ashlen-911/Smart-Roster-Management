@@ -104,10 +104,10 @@ export function generatePlanScenarios(params: PlanGenerationParams): {
     description: 'Certified backup specialists deployed to guarantee 100% SLA compliance on all 15 partner brands.',
     slaCompliance: 100,
     hardConflictsCount: 0,
-    softConflictsCount: resolvedResult.output.conflicts.filter((c) => c.severity === 'SOFT').length,
+    softConflictsCount: resolvedResult.conflicts.filter((c: Conflict) => c.severity === 'SOFT').length,
     preferenceMatchRate: highCoverageFairness.preferenceSatisfactionRate,
     fairnessScore: highCoverageFairness.weekendOffEquityScore,
-    totalWorkingShifts: resolvedResult.output.rosterEntries.filter((r) => r.status === 'WORKING').length,
+    totalWorkingShifts: resolvedResult.rosterEntries.filter((r: RosterEntry) => r.status === 'WORKING').length,
     totalOffShifts: Object.values(resolvedResult.employeeSchedules).flat().filter((s) => s.status === 'WEEKLY_OFF').length,
     isPublished: publishedPlanId === 'plan-high-coverage',
   };
@@ -170,8 +170,8 @@ export function generatePlanScenarios(params: PlanGenerationParams): {
       'plan-high-coverage': {
         schedules: resolvedResult.employeeSchedules,
         assignments: resolvedResult.newAssignments,
-        conflicts: resolvedResult.output.conflicts,
-        rosterEntries: resolvedResult.output.rosterEntries,
+        conflicts: resolvedResult.conflicts,
+        rosterEntries: resolvedResult.rosterEntries,
       },
       'plan-preference-first': {
         schedules: prefOutput.employeeSchedules,

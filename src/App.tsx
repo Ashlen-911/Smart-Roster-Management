@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   ActiveView,
   Employee,
+  Pod,
   ScheduleDayStatus,
   Conflict,
   ResolutionSuggestion,
@@ -10,6 +11,8 @@ import {
   Brand,
   PublicHoliday,
   AppliedResolutionAudit,
+  RosterWorkflowState,
+  RosterChangeNotification,
 } from './types';
 import {
   loadPersistentState,
@@ -22,11 +25,18 @@ import {
   applySuggestion,
   autoResolveAllHardConflicts,
 } from './engine/scheduler';
+import { generatePlanScenarios } from './engine/scenarios';
 import { Navbar } from './components/Navbar';
 import { ConflictDrawer } from './components/ConflictDrawer';
 import { EditDayModal } from './components/EditDayModal';
 import { InPlaceConflictInspector } from './components/InPlaceConflictInspector';
 import { ResolutionSummaryModal } from './components/ResolutionSummaryModal';
+import { PlanComparatorModal } from './components/PlanComparatorModal';
+import { ApprovalWorkflowModal } from './components/ApprovalWorkflowModal';
+import { NotificationCenterModal } from './components/NotificationCenterModal';
+import { ExportModal } from './components/ExportModal';
+import { FairnessModal } from './components/FairnessModal';
+import { AIConflictModal } from './components/AIConflictModal';
 import { CompanyView } from './views/CompanyView';
 import { PodView } from './views/PodView';
 import { BrandView } from './views/BrandView';
@@ -47,6 +57,10 @@ import {
   Building,
   ShieldCheck,
   CheckCheck,
+  Layers,
+  Scale,
+  Download,
+  Lock,
 } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -58,6 +72,22 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<ActiveView>('company');
   const [isConflictDrawerOpen, setIsConflictDrawerOpen] = useState<boolean>(false);
   const [isAuditSummaryOpen, setIsAuditSummaryOpen] = useState<boolean>(false);
+
+  // New enterprise modal states
+  const [isPlanComparatorOpen, setIsPlanComparatorOpen] = useState<boolean>(false);
+  const [isApprovalWorkflowOpen, setIsApprovalWorkflowOpen] = useState<boolean>(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState<boolean>(false);
+  const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
+  const [isFairnessOpen, setIsFairnessOpen] = useState<boolean>(false);
+
+  // Active Plan Scenario selection
+  const [activePlanId, setActivePlanId] = useState<string>('plan-current');
+
+  // AI Explainer Modal state
+  const [aiExplainerData, setAiExplainerData] = useState<{
+    isOpen: boolean;
+    conflict?: Conflict;
+  }>({ isOpen: false });
 
   // Applied Audits Changelog
   const [appliedAudits, setAppliedAudits] = useState<AppliedResolutionAudit[]>(() => {
@@ -136,12 +166,58 @@ export const App: React.FC = () => {
     }
   }, [appliedAudits]);
 
+  // Compute alternative plan scenarios for comparison
+  const planScenariosResult = useMemo(() => {
+    return generatePlanScenarios({
+      month: persistentState.month,
+      brands: persistentState.brands,
+      employees: persistentState.employees,
+      assignments: persistentState.assignments,
+      publicHolidays: persistentState.publicHolidays,
+      availabilities: persistentState.availabilities,
+      currentSchedules: employeeSchedules,
+      currentConflicts: conflicts,
+      currentRosterEntries: rosterEntries,
+      publishedPlanId: activePlanId,
+    });
+  }, [persistentState, employeeSchedules, conflicts, rosterEntries, activePlanId]);
+
+  // Record a published roster change notification
+  const recordPublishedChange = (
+    title: string,
+    message: string,
+    date: string,
+    employeeId?: string,
+    brandId?: string
+  ) => {
+    const isPublished = persistentState.workflowState?.status === 'PUBLISHED';
+    if (!isPublished) return;
+
+    const newNotif: RosterChangeNotification = {
+      id: `notif-${Date.now()}`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      title,
+      message,
+      changeType: 'MANUAL_OVERRIDE',
+      employeeId,
+      brandId,
+      date,
+      read: false,
+      channel: 'IN_APP',
+    };
+
+    setPersistentState((prev) => ({
+      ...prev,
+      notifications: [newNotif, ...(prev.notifications || [])],
+    }));
+  };
+
   // Month change
   const handleMonthChange = (newMonth: string) => {
     setPersistentState((prev) => ({
       ...prev,
       month: newMonth,
-      employeeSchedules: undefined, // Reset day-level overrides when changing month
+      employeeSchedules: undefined,
     }));
     setFocusedCell(undefined);
   };
@@ -153,6 +229,11 @@ export const App: React.FC = () => {
       employeeSchedules: undefined,
     }));
     setFocusedCell(undefined);
+    setChangeToast({
+      title: 'Roster Re-Planned',
+      description: 'Recalculated all brand staffing rules, weekly off rotations, and preferences.',
+    });
+    setTimeout(() => setChangeToast(null), 3000);
   };
 
   // Reset to seed data
@@ -162,6 +243,7 @@ export const App: React.FC = () => {
     setAppliedAudits([]);
     localStorage.removeItem('datastraw_roster_audits');
     setFocusedCell(undefined);
+    setActivePlanId('plan-current');
     setChangeToast({
       title: 'Reset to Pristine Seed Data',
       description: 'System restored to 33 specialists, 15 partner brands, and original test conflict scenarios.',
@@ -239,8 +321,16 @@ export const App: React.FC = () => {
       employeeSchedules: currentScheds,
     }));
 
+    const emp = persistentState.employees.find((e) => e.id === employeeId);
+    recordPublishedChange(
+      `Shift Override: ${emp?.name || 'Specialist'}`,
+      `Shift status adjusted to ${newStatus} on ${date}. Notes: ${notes || 'Manual operational edit'}.`,
+      date,
+      employeeId
+    );
+
     setChangeToast({
-      title: 'Manual Shift Updated',
+      title: 'Manual Shift Updated & Re-Planned',
       description: `Shift status changed to ${newStatus}. Re-validated across all partner brands.`,
     });
     setTimeout(() => setChangeToast(null), 3000);
@@ -274,7 +364,14 @@ export const App: React.FC = () => {
 
     setAppliedAudits((prev) => [result.audit, ...prev]);
 
-    // Provide visual feedback
+    recordPublishedChange(
+      `Backup Assigned: ${result.audit.actionTitle}`,
+      `${result.audit.description} on ${result.audit.date}.`,
+      result.audit.date,
+      result.audit.targetEmployeeId,
+      result.audit.brandId
+    );
+
     setChangeToast({
       title: `Resolved: ${result.audit.actionTitle}`,
       description: `${result.audit.description} (Target: ${result.audit.brandName} on ${result.audit.date})`,
@@ -304,7 +401,7 @@ export const App: React.FC = () => {
 
     setAppliedAudits((prev) => [...result.audits, ...prev]);
     setIsConflictDrawerOpen(false);
-    setIsAuditSummaryOpen(true); // Open the resolution summary report!
+    setIsAuditSummaryOpen(true);
 
     setChangeToast({
       title: `All ${result.resolvedCount} Hard Conflicts Resolved!`,
@@ -315,9 +412,8 @@ export const App: React.FC = () => {
 
   // "Take Me to Schedule" — Focuses and smooth scrolls to the exact cell in the schedule table
   const handleTakeToSchedule = (conflict: Conflict) => {
-    setActiveView('company'); // Navigate to the schedule table
+    setActiveView('company');
 
-    // Determine target employee
     let targetEmpId = conflict.employeeId;
     if (!targetEmpId && conflict.brandId && conflict.processType) {
       const primaryAsg = persistentState.assignments.find(
@@ -337,7 +433,6 @@ export const App: React.FC = () => {
 
     setIsConflictDrawerOpen(false);
 
-    // Open in-place inspector after a brief scroll delay
     setTimeout(() => {
       const targetEmp = persistentState.employees.find((e) => e.id === targetEmpId);
       const targetBrand = persistentState.brands.find((b) => b.id === conflict.brandId);
@@ -360,7 +455,81 @@ export const App: React.FC = () => {
     setIsAuditSummaryOpen(false);
   };
 
-  // Config View update handlers
+  // Plan Selection handler
+  const handleSelectPlan = (planId: string) => {
+    setActivePlanId(planId);
+    const selected = planScenariosResult.planData[planId];
+    if (selected) {
+      setPersistentState((prev) => ({
+        ...prev,
+        assignments: selected.assignments,
+        employeeSchedules: selected.schedules,
+      }));
+      setChangeToast({
+        title: `Plan Activated`,
+        description: `Switched active roster to ${
+          planScenariosResult.scenarios.find((s) => s.id === planId)?.name
+        }.`,
+      });
+      setTimeout(() => setChangeToast(null), 3000);
+    }
+  };
+
+  // Publish Roster handler
+  const handlePublishRoster = () => {
+    const publishedAtStr =
+      new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    setPersistentState((prev) => ({
+      ...prev,
+      workflowState: {
+        status: 'PUBLISHED',
+        publishedAt: publishedAtStr,
+        publishedBy: 'Operations Manager (Ashlen)',
+        version: (prev.workflowState?.version || 0) + 1,
+        signOffs: prev.workflowState?.signOffs || [],
+      },
+    }));
+
+    setIsApprovalWorkflowOpen(false);
+
+    setChangeToast({
+      title: 'Roster Officially Published & Locked!',
+      description: 'Client SLA baselines locked. Active change notifications enabled for all subsequent adjustments.',
+    });
+    setTimeout(() => setChangeToast(null), 4000);
+  };
+
+  // Notification handlers
+  const handleClearNotifications = () => {
+    setPersistentState((prev) => ({
+      ...prev,
+      notifications: [],
+    }));
+  };
+
+  const handleMarkNotificationRead = (id: string) => {
+    setPersistentState((prev) => ({
+      ...prev,
+      notifications: (prev.notifications || []).map((n) => (n.id === id ? { ...n, read: true } : n)),
+    }));
+  };
+
+  // Dynamic configuration update handlers
+  const handleUpdatePods = (newPods: Pod[]) => {
+    setPersistentState((prev) => ({
+      ...prev,
+      pods: newPods,
+    }));
+  };
+
+  const handleUpdateEmployees = (newEmployees: Employee[]) => {
+    setPersistentState((prev) => ({
+      ...prev,
+      employees: newEmployees,
+    }));
+  };
+
   const handleUpdateAssignments = (newAssignments: Assignment[]) => {
     setPersistentState((prev) => ({
       ...prev,
@@ -401,6 +570,8 @@ export const App: React.FC = () => {
       ? 100
       : Math.max(75, Math.round(((totalBrands * 30 - hardConflicts.length * 2) / (totalBrands * 30)) * 100));
 
+  const unreadNotificationsCount = (persistentState.notifications || []).filter((n) => !n.read).length;
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 selection:bg-emerald-500 selection:text-white">
       {/* Top Navigation */}
@@ -411,8 +582,15 @@ export const App: React.FC = () => {
         onViewChange={setActiveView}
         conflicts={conflicts}
         appliedAuditsCount={appliedAudits.length}
+        workflowStatus={persistentState.workflowState?.status || 'DRAFT'}
+        unreadNotificationsCount={unreadNotificationsCount}
         onOpenConflicts={() => setIsConflictDrawerOpen(true)}
         onOpenAuditSummary={() => setIsAuditSummaryOpen(true)}
+        onOpenApprovalWorkflow={() => setIsApprovalWorkflowOpen(true)}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
+        onOpenPlanComparator={() => setIsPlanComparatorOpen(true)}
+        onOpenFairness={() => setIsFairnessOpen(true)}
+        onOpenExport={() => setIsExportOpen(true)}
         onRegenerate={handleRegenerate}
         onResetSeedData={handleResetSeedData}
       />
@@ -447,7 +625,9 @@ export const App: React.FC = () => {
               </div>
               <div>
                 <h4 className="text-xs font-bold text-rose-900 flex items-center space-x-2">
-                  <span>{hardConflicts.length} Hard Coverage Gaps Detected in {persistentState.month}</span>
+                  <span>
+                    {hardConflicts.length} Hard Coverage Gaps Detected in {persistentState.month}
+                  </span>
                   <span className="bg-rose-200 text-rose-800 text-[10px] px-2 py-0.2 rounded-full font-mono">
                     SLA Breach
                   </span>
@@ -459,6 +639,14 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex items-center space-x-2">
+              <button
+                onClick={() => setAiExplainerData({ isOpen: true, conflict: hardConflicts[0] })}
+                className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-800 bg-indigo-100 hover:bg-indigo-200 border border-indigo-300 shadow-xs transition"
+              >
+                <Sparkles className="w-3.5 h-3.5 mr-1 text-indigo-600" />
+                AI Diagnostic
+              </button>
+
               <button
                 onClick={() => handleTakeToSchedule(hardConflicts[0])}
                 className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-bold text-rose-800 bg-rose-100 hover:bg-rose-200 border border-rose-300 shadow-xs transition"
@@ -487,22 +675,32 @@ export const App: React.FC = () => {
                 SLA Compliance Rate
               </span>
               <div className="flex items-baseline space-x-2 mt-0.5">
-                <span className={`text-2xl font-black ${slaCompliance === 100 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                <span
+                  className={`text-2xl font-black ${
+                    slaCompliance === 100 ? 'text-emerald-600' : 'text-rose-600'
+                  }`}
+                >
                   {slaCompliance}%
                 </span>
-                <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
-                  slaCompliance === 100 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                }`}>
+                <span
+                  className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
+                    slaCompliance === 100 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                  }`}
+                >
                   {slaCompliance === 100 ? 'Healthy' : `${hardConflicts.length} SLA Risk`}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {hardConflicts.length === 0 ? 'All 15 client brand SLAs fully met' : 'Requires specialist assignment'}
+                {hardConflicts.length === 0
+                  ? 'All 15 client brand SLAs fully met'
+                  : 'Requires specialist assignment'}
               </p>
             </div>
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              slaCompliance === 100 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
-            }`}>
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                slaCompliance === 100 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+              }`}
+            >
               <ShieldCheck className="w-5 h-5" />
             </div>
           </div>
@@ -516,7 +714,7 @@ export const App: React.FC = () => {
               <div className="flex items-baseline space-x-2 mt-0.5">
                 <span className="text-2xl font-black text-slate-900">{totalStaff}</span>
                 <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700">
-                  4 Pods
+                  {persistentState.pods.length} Pods
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
@@ -549,50 +747,28 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Card 4: Issues & Resolution State */}
+          {/* Card 4: Governance & Workflow Status */}
           <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Operational Status
+                Roster Governance
               </span>
               <div className="flex items-baseline space-x-1.5 mt-0.5">
-                {hardConflicts.length > 0 ? (
-                  <>
-                    <span className="text-2xl font-black text-rose-600">{hardConflicts.length}</span>
-                    <span className="text-[10px] font-bold text-rose-700">Gaps</span>
-                    {softViolations.length > 0 && (
-                      <span className="text-[10px] text-slate-400">({softViolations.length} soft)</span>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <span className="text-2xl font-black text-emerald-600">0 Gaps</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700">
-                      Optimal
-                    </span>
-                  </>
-                )}
+                <span className="text-sm font-black text-slate-900 uppercase">
+                  {persistentState.workflowState?.status?.replace(/_/g, ' ') || 'DRAFT'}
+                </span>
               </div>
               <div className="mt-1">
-                {hardConflicts.length > 0 ? (
-                  <button
-                    onClick={handleAutoResolveAll}
-                    className="inline-flex items-center text-[10px] font-bold text-rose-700 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded border border-rose-200 transition"
-                  >
-                    <Wand2 className="w-3 h-3 mr-1" />
-                    Auto-Resolve ({hardConflicts.length})
-                  </button>
-                ) : (
-                  <span className="text-[11px] text-emerald-700 flex items-center font-medium">
-                    <CheckCheck className="w-3.5 h-3.5 mr-1" />
-                    Roster verified deterministic
-                  </span>
-                )}
+                <button
+                  onClick={() => setIsApprovalWorkflowOpen(true)}
+                  className="inline-flex items-center text-[10px] font-bold text-indigo-700 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded border border-indigo-200 transition"
+                >
+                  <ShieldCheck className="w-3 h-3 mr-1" />
+                  Approval Workflow
+                </button>
               </div>
             </div>
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              hardConflicts.length > 0 ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'
-            }`}>
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
               <Activity className="w-5 h-5" />
             </div>
           </div>
@@ -673,14 +849,17 @@ export const App: React.FC = () => {
 
         {activeView === 'config' && (
           <ConfigView
+            pods={persistentState.pods}
             brands={persistentState.brands}
             employees={persistentState.employees}
             assignments={persistentState.assignments}
             availabilities={persistentState.availabilities}
             publicHolidays={persistentState.publicHolidays}
+            onUpdatePods={handleUpdatePods}
+            onUpdateBrands={handleUpdateBrands}
+            onUpdateEmployees={handleUpdateEmployees}
             onUpdateAssignments={handleUpdateAssignments}
             onUpdateAvailabilities={handleUpdateAvailabilities}
-            onUpdateBrands={handleUpdateBrands}
             onUpdatePublicHolidays={handleUpdatePublicHolidays}
           />
         )}
@@ -694,9 +873,10 @@ export const App: React.FC = () => {
         onApplySuggestion={handleApplySuggestion}
         onAutoResolveAll={handleAutoResolveAll}
         onTakeToSchedule={handleTakeToSchedule}
+        onOpenAIExplainer={(c) => setAiExplainerData({ isOpen: true, conflict: c })}
       />
 
-      {/* In-Place Issue & Solution Inspector Modal / Popover */}
+      {/* In-Place Issue & Solution Inspector Modal */}
       <InPlaceConflictInspector
         isOpen={inspectorData.isOpen}
         onClose={() => setInspectorData((prev) => ({ ...prev, isOpen: false }))}
@@ -711,10 +891,84 @@ export const App: React.FC = () => {
             handleDayClick(
               inspectorData.employee,
               inspectorData.date,
-              employeeSchedules[inspectorData.employee.id]?.find((s) => s.date === inspectorData.date)?.status || 'WORKING'
+              employeeSchedules[inspectorData.employee.id]?.find((s) => s.date === inspectorData.date)?.status ||
+                'WORKING'
             );
           }
         }}
+        onOpenAIExplainer={(c) => setAiExplainerData({ isOpen: true, conflict: c })}
+      />
+
+      {/* AI-Assisted Conflict Explainer Modal */}
+      <AIConflictModal
+        isOpen={aiExplainerData.isOpen}
+        onClose={() => setAiExplainerData({ isOpen: false })}
+        conflict={aiExplainerData.conflict}
+        brands={persistentState.brands}
+        employees={persistentState.employees}
+        assignments={persistentState.assignments}
+        onApplySuggestion={handleApplySuggestion}
+      />
+
+      {/* Plan Scenarios Comparator Modal */}
+      <PlanComparatorModal
+        isOpen={isPlanComparatorOpen}
+        onClose={() => setIsPlanComparatorOpen(false)}
+        scenarios={planScenariosResult.scenarios}
+        activePlanId={activePlanId}
+        onSelectPlan={handleSelectPlan}
+      />
+
+      {/* Roster Approval Workflow Modal */}
+      <ApprovalWorkflowModal
+        isOpen={isApprovalWorkflowOpen}
+        onClose={() => setIsApprovalWorkflowOpen(false)}
+        workflow={
+          persistentState.workflowState || {
+            status: 'DRAFT',
+            version: 1,
+            signOffs: [],
+          }
+        }
+        pods={persistentState.pods}
+        employees={persistentState.employees}
+        conflicts={conflicts}
+        onUpdateWorkflow={(wf) => setPersistentState((prev) => ({ ...prev, workflowState: wf }))}
+        onPublishRoster={handlePublishRoster}
+      />
+
+      {/* Notification Center Modal */}
+      <NotificationCenterModal
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+        notifications={persistentState.notifications || []}
+        onClearAll={handleClearNotifications}
+        onMarkRead={handleMarkNotificationRead}
+      />
+
+      {/* Labor Fairness & Preference Analytics Modal */}
+      <FairnessModal
+        isOpen={isFairnessOpen}
+        onClose={() => setIsFairnessOpen(false)}
+        month={persistentState.month}
+        employees={persistentState.employees}
+        pods={persistentState.pods}
+        publicHolidays={persistentState.publicHolidays}
+        employeeSchedules={employeeSchedules}
+      />
+
+      {/* Export Roster Modal */}
+      <ExportModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        month={persistentState.month}
+        employees={persistentState.employees}
+        pods={persistentState.pods}
+        brands={persistentState.brands}
+        assignments={persistentState.assignments}
+        publicHolidays={persistentState.publicHolidays}
+        employeeSchedules={employeeSchedules}
+        rosterEntries={rosterEntries}
       />
 
       {/* Resolution Summary & Audit Log Modal */}
@@ -746,7 +1000,10 @@ export const App: React.FC = () => {
             <span>•</span>
             <span>D2C Customer Experience & Operations Engine</span>
             <span>•</span>
-            <span className="text-emerald-700 font-semibold">33 Specialists • 15 Partner Brands • 4 Pods</span>
+            <span className="text-emerald-700 font-semibold">
+              {persistentState.employees.length} Specialists • {persistentState.brands.length} Partner Brands •{' '}
+              {persistentState.pods.length} Pods
+            </span>
           </div>
 
           <div className="flex items-center space-x-4">
@@ -755,7 +1012,7 @@ export const App: React.FC = () => {
               Deterministic Consistency
             </span>
             <span className="font-mono text-[11px] bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-              v1.0.0
+              v2.0.0
             </span>
           </div>
         </div>
